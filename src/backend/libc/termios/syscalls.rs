@@ -244,18 +244,13 @@ pub(crate) fn tcsetattr(
             .copy_from_slice(&termios.special_codes.0[..nccs]);
 
         // Translate from `optional_actions` into a `TCSETS2` ioctl request
-        // code. On MIPS, `optional_actions` has `TCSETS` added to it.
-        let request = c::TCSETS2 as c::c_ulong
-            + if cfg!(any(
-                target_arch = "mips",
-                target_arch = "mips32r6",
-                target_arch = "mips64",
-                target_arch = "mips64r6"
-            )) {
-                optional_actions as c::c_ulong - c::TCSETS as c::c_ulong
-            } else {
-                optional_actions as c::c_ulong
-            };
+        // code. `TCSANOW`, `TCSADRAIN` and `TCSAFLUSH` are consecutive, and so
+        // are `TCSETS2`, `TCSETSW2` and `TCSETSF2`, so the request is
+        // `TCSETS2` plus the action's offset from `TCSANOW`. Only the base
+        // varies: glibc defines `TCSANOW` as `TCSETS` on MIPS, while musl on
+        // MIPS, and every libc elsewhere, defines it as 0.
+        let request =
+            c::TCSETS2 as c::c_ulong + (optional_actions as c::c_ulong - c::TCSANOW as c::c_ulong);
 
         // SAFETY: This invokes the `TCSETS2` ioctl.
         unsafe {
@@ -304,18 +299,10 @@ fn tcsetattr_fallback(
         return Err(io::Errno::RANGE);
     }
 
-    // Translate from `optional_actions` into a `TCSETS` ioctl request code. On
-    // MIPS, `optional_actions` already has `TCSETS` added to it.
-    let request = if cfg!(any(
-        target_arch = "mips",
-        target_arch = "mips32r6",
-        target_arch = "mips64",
-        target_arch = "mips64r6"
-    )) {
-        optional_actions as c::c_ulong
-    } else {
-        optional_actions as c::c_ulong + c::TCSETS as c::c_ulong
-    };
+    // Translate from `optional_actions` into a `TCSETS` ioctl request code,
+    // measuring from `TCSANOW` as `tcsetattr` does.
+    let request =
+        c::TCSETS as c::c_ulong + (optional_actions as c::c_ulong - c::TCSANOW as c::c_ulong);
 
     // SAFETY: This invokes the `TCSETS` ioctl.
     unsafe { ret(c::ioctl(borrowed_fd(fd), request as _, termios2)) }

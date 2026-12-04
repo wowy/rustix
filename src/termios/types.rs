@@ -1683,24 +1683,31 @@ mod tests {
         static_assertions::const_assert_eq!(c::TCSADRAIN - c::TCSANOW, 1);
         static_assertions::const_assert_eq!(c::TCSAFLUSH - c::TCSANOW, 2);
 
-        // MIPS is different here.
-        #[cfg(any(
-            target_arch = "mips",
-            target_arch = "mips32r6",
-            target_arch = "mips64",
-            target_arch = "mips64r6"
+        // MIPS is different here, except under musl, which defines these as
+        // 0, 1 and 2 on MIPS too.
+        #[cfg(all(
+            any(
+                target_arch = "mips",
+                target_arch = "mips32r6",
+                target_arch = "mips64",
+                target_arch = "mips64r6"
+            ),
+            not(all(libc, target_env = "musl"))
         ))]
         {
             assert_eq!(i128::from(c::TCSANOW) - i128::from(c::TCSETS), 0);
             assert_eq!(i128::from(c::TCSADRAIN) - i128::from(c::TCSETS), 1);
             assert_eq!(i128::from(c::TCSAFLUSH) - i128::from(c::TCSETS), 2);
         }
-        #[cfg(not(any(
-            target_arch = "mips",
-            target_arch = "mips32r6",
-            target_arch = "mips64",
-            target_arch = "mips64r6"
-        )))]
+        #[cfg(any(
+            not(any(
+                target_arch = "mips",
+                target_arch = "mips32r6",
+                target_arch = "mips64",
+                target_arch = "mips64r6"
+            )),
+            all(libc, target_env = "musl")
+        ))]
         {
             static_assertions::const_assert_eq!(c::TCSANOW, 0);
             static_assertions::const_assert_eq!(c::TCSADRAIN, 1);
